@@ -6,6 +6,7 @@ Response JSON is parsed flexibly (common key names are supported).
 The API address is registered as a secret, so it never appears in user
 messages, buttons or log-group messages (see utils.scrub).
 """
+import os
 import aiohttp
 import logging
 from urllib.parse import quote
@@ -17,6 +18,10 @@ logger = logging.getLogger("BetaBotHub.TeraBox")
 
 for _api in [TERABOX_API_URL] + list(TERABOX_BACKUP_APIS):
     register_secret(_api)
+
+_API_KEY = os.getenv("TERABOX_API_KEY", "").strip().strip('"').strip("'")
+if _API_KEY:
+    register_secret(_API_KEY)
 
 _VIDEO_EXT = (".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v", ".ts", ".flv", ".wmv", ".3gp")
 
@@ -72,6 +77,9 @@ class TeraBoxDownloader:
                           "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
             "Accept": "application/json,*/*",
         }
+        if _API_KEY:
+            self.headers["x-api-key"] = _API_KEY
+            self.headers["Authorization"] = f"Bearer {_API_KEY}"
 
     async def extract(self, url: str) -> dict:
         apis = [a for a in [TERABOX_API_URL] + TERABOX_BACKUP_APIS if a]
