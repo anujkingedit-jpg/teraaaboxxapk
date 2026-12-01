@@ -136,13 +136,13 @@ class TeraBoxDownloader:
         if isinstance(data, dict) and data.get("ok") is False or (isinstance(data, dict) and data.get("status") in ("error", False)):
             raise TeraBoxError(_pick(data, "message", "error", "msg") or "Link is invalid / private")
 
-        dl = _pick(item, "download_url", "download_link", "downloadLink", "downloadUrl", "direct_link", "direct_url",
+        dl = _pick(item, "ftmdl", "download_url", "download_link", "downloadLink", "downloadUrl", "direct_link", "direct_url",
                    "stream_download_url", "dlink", "fast_download_link", "slow_download_link", "proxy_url",
                    "proxy_download_link", "video_url", "fast_dl", "slow_dl", "dl_link", "cdn_url",
                    "download", "link", "url")
         if isinstance(dl, dict):
             dl = _pick(dl, "url_1", "url_2", "fast", "slow", "url", "link")
-        stream = _pick(item, "stream_url", "streamUrl", "stream_link", "streaming_url", "watch_url", "play_url",
+        stream = _pick(item, "ftmstream", "stream_url", "streamUrl", "stream_link", "streaming_url", "watch_url", "play_url",
                        "play_link", "m3u8", "stream") or dl
         if isinstance(stream, dict):
             stream = _pick(stream, "url", "link", "m3u8", "url_1") or dl
@@ -150,7 +150,7 @@ class TeraBoxDownloader:
             logger.warning(f"API raw response (no dl found): {str(data)[:500]}")
             raise TeraBoxError("No video found for this link (it may be private/expired)")
 
-        size_raw = _pick(item, "size_bytes", "sizebytes", "size", "file_size", "filesize")
+        size_raw = _pick(item, "bytes", "size_bytes", "sizebytes", "size", "file_size", "filesize")
         size_bytes = _to_bytes(size_raw) if not (isinstance(size_raw, str) and not size_raw.replace(".", "").isdigit()) else 0
         size_txt = _pick(item, "size_formatted", "formatted_size", "readable_size") or (
             _human_size(size_bytes) if size_bytes else (str(size_raw) if size_raw else "N/A"))
