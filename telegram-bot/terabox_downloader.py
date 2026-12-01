@@ -1,10 +1,5 @@
 """
 TeraBox Engine - uses your own TeraBox API (Cloudflare worker)
-Set TERABOX_API_URL in .env, e.g. https://xxxx.workers.dev/api?url=
-The API is called as:  <TERABOX_API_URL><encoded terabox link>
-Response JSON is parsed flexibly (common key names are supported).
-The API address is registered as a secret, so it never appears in user
-messages, buttons or log-group messages (see utils.scrub).
 """
 import os
 import aiohttp
@@ -107,23 +102,35 @@ class TeraBoxDownloader:
                 if r.status != 200 and not (isinstance(data, dict) and data.get("success") is False):
                     raise TeraBoxError(f"TeraBox API error {r.status}")
 
-        # unwrap common wrappers (prefer the first VIDEO when a list is returned)
         def _first(lst):
             for x in lst:
-                nm = str(_pick(x, "file_name", "filename", "server_filename", "name", "title") or "").lower()
-                if nm.endswith(_VIDEO_EXT) or str(_pick(x, "category", "type") or "").lower() in ("1", "video"):
-                    return x
+                if isinstance(x, dict):
+                    nm = str(_pick(x, "file_name", "filename", "server_filename", "name", "title") or "").lower()
+                    if nm.endswith(_VIDEO_EXT) or str(_pick(x, "category", "type") or "").lower() in ("1", "video"):
+                        return x
             return lst[0]
 
         item = data
-        for key in ("data", "result", "response", "file", "files", "list", "items"):
-            v = item.get(key) if isinstance(item, dict) else None
-            if isinstance(v, list) and v:
-                item = _first(v)
-            elif isinstance(v, dict):
-                item = v
-        if isinstance(item, list) and item:
-            item = _first(item)
+        for _ in range(3):
+            if isinstance(item, list) and item:
+                item = _first(item)
+                continue
+            if not isinstance(item, dict):
+                break
+            moved = False
+            for key in ("data", "result", "response", "file", "files", "list", "items", "extracted_files", "videos", "medias", "body"):
+                v = item.get(key)
+                if isinstance(v, list) and v:
+                    item = _first(v)
+                    moved = True
+                    break
+                elif isinstance(v, dict):
+                    item = v
+                    moved = True
+                    break
+            if not moved:
+                break
+
         if isinstance(data, dict) and (data.get("success") is False or data.get("errno") not in (None, 0)):
             raise TeraBoxError(_pick(data, "error", "message", "errmsg", "msg") or "Link is invalid / private")
         if isinstance(data, dict) and data.get("ok") is False or (isinstance(data, dict) and data.get("status") in ("error", False)):
@@ -131,14 +138,16 @@ class TeraBoxDownloader:
 
         dl = _pick(item, "download_url", "download_link", "downloadLink", "downloadUrl", "direct_link", "direct_url",
                    "stream_download_url", "dlink", "fast_download_link", "slow_download_link", "proxy_url",
+                   "proxy_download_link", "video_url", "fast_dl", "slow_dl", "dl_link", "cdn_url",
                    "download", "link", "url")
         if isinstance(dl, dict):
-            dl = _pick(dl, "url_1", "url_2", "url", "link")
+            dl = _pick(dl, "url_1", "url_2", "fast", "slow", "url", "link")
         stream = _pick(item, "stream_url", "streamUrl", "stream_link", "streaming_url", "watch_url", "play_url",
-                       "m3u8", "stream") or dl
+                       "play_link", "m3u8", "stream") or dl
         if isinstance(stream, dict):
             stream = _pick(stream, "url", "link", "m3u8", "url_1") or dl
         if not dl:
+            logger.warning(f"API raw response (no dl found): {str(data)[:500]}")
             raise TeraBoxError("No video found for this link (it may be private/expired)")
 
         size_raw = _pick(item, "size_bytes", "sizebytes", "size", "file_size", "filesize")
